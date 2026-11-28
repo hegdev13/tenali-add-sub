@@ -1,0 +1,554 @@
+/* ============================================================
+   Task 4: Frog Jump Adventure — Styles
+   Scoped under .frog-jump-task. No Tailwind. No global overrides.
+   ============================================================ */
+
+/* ---------- Design tokens (local) ---------- */
+.frog-jump-task {
+  --pond-bg-top: #b3e5fc;
+  --pond-bg-bot: #81d4fa;
+  --pond-border: #4fc3f7;
+  --pad-green: #43a047;
+  --pad-green-dark: #2e7d32;
+  --pad-green-hover: #388e3c;
+  --pad-active: #1b5e20;      /* frog is here — dark green ring */
+  --pad-next: #f9a825;        /* next correct pad — amber pulse */
+  --pad-wrong: #c62828;       /* wrong-tap flash */
+  --pad-past: #81c784;        /* already jumped through */
+  --pad-future: #4caf50;      /* not yet reached */
+  --problem-bg: #fff8e8;
+  --problem-border: #c89b57;
+  --jump-dot-done: #43a047;
+  --jump-dot-todo: #c8e6c9;
+  --celebration: #ff9800;
+}
+
+/* ---------- Card wrapper ---------- */
+.frog-jump-task {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* ---------- Header row ---------- */
+.frog-jump-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.frog-tutorial-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  padding: 0.3rem 0.7rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- Problem bar ---------- */
+.frog-problem-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1rem;
+  background: var(--problem-bg);
+  border: 2px solid var(--problem-border);
+  border-radius: var(--radius-lg, 12px);
+  flex-wrap: wrap;
+}
+
+.frog-equation {
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text-main, #1a1a1a);
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.frog-equation .eq-answer {
+  color: #2e7d32;
+}
+
+.frog-equation .eq-blank {
+  display: inline-block;
+  width: 1.8ch;
+  border-bottom: 3px solid var(--text-main, #1a1a1a);
+  vertical-align: bottom;
+}
+
+.frog-jumps-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.frog-jumps-label {
+  font-size: 0.78rem;
+  color: var(--text-muted, #666);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.frog-jump-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.frog-jump-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--jump-dot-todo);
+  border: 2px solid #a5d6a7;
+  transition: background 0.25s, transform 0.2s;
+}
+
+.frog-jump-dot.done {
+  background: var(--jump-dot-done);
+  border-color: var(--pad-green-dark);
+  transform: scale(1.1);
+}
+
+/* ---------- Controls row ---------- */
+.frog-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.frog-round-progress {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.frog-round-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border-subtle, #ddd);
+  border: 2px solid var(--border-subtle, #ccc);
+  transition: background 0.3s, transform 0.2s;
+}
+
+.frog-round-dot.current {
+  background: #42a5f5;
+  border-color: #1565c0;
+  transform: scale(1.3);
+}
+
+.frog-round-dot.done {
+  background: var(--jump-dot-done);
+  border-color: var(--pad-green-dark);
+}
+
+/* ---------- Pond ---------- */
+.frog-pond {
+  position: relative;
+  width: 100%;
+  /* 11 pads need reasonable width; cap max height */
+  min-height: 200px;
+  max-height: 340px;
+  aspect-ratio: 2.6 / 1;
+  background: linear-gradient(180deg, var(--pond-bg-top) 0%, var(--pond-bg-bot) 100%);
+  border: 2.5px solid var(--pond-border);
+  border-radius: 20px;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Subtle wave ripples */
+.frog-pond::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 20% at 25% 60%, rgba(255,255,255,0.18) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 15% at 75% 70%, rgba(255,255,255,0.12) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ---------- Lily pad row ---------- */
+.frog-pad-row {
+  position: absolute;
+  bottom: 10%;
+  left: 2%;
+  right: 2%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+/* ---------- Individual lily pad ---------- */
+.lily-pad {
+  /* Layout */
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Size — min 44 px for touch target */
+  width: clamp(40px, 7.5vw, 56px);
+  height: clamp(40px, 7.5vw, 56px);
+  /* Shape */
+  border-radius: 50%;
+  /* Colour */
+  background: var(--pad-future);
+  border: 3px solid var(--pad-green-dark);
+  /* Number label */
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.75rem, 2vw, 1.05rem);
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+  /* Interaction */
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.25), inset 0 2px 4px rgba(255,255,255,0.3);
+}
+
+.lily-pad:hover:not(:disabled) {
+  background: var(--pad-green-hover);
+  transform: scale(1.08);
+  box-shadow: 0 5px 10px rgba(0,0,0,0.3);
+}
+
+.lily-pad:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(255,255,255,0.6), 0 3px 6px rgba(0,0,0,0.3);
+}
+
+/* Past pad — frog already jumped through */
+.lily-pad.past {
+  background: var(--pad-past);
+  border-color: #388e3c;
+  opacity: 0.85;
+}
+
+/* Active pad — where the frog is right now */
+.lily-pad.active {
+  background: var(--pad-active);
+  border-color: #1a3a1f;
+  box-shadow: 0 0 0 4px rgba(255,255,255,0.5), 0 4px 8px rgba(0,0,0,0.35);
+  transform: scale(1.1);
+}
+
+/* Next pad — the correct next jump (pulsed when hint is active) */
+.lily-pad.next {
+  background: var(--pad-green);
+  border-color: var(--pad-green-dark);
+}
+
+.lily-pad.hint-pulse {
+  animation: padHintPulse 1s ease-in-out infinite;
+}
+
+/* Wrong tap flash */
+.lily-pad.wrong {
+  background: var(--pad-wrong) !important;
+  border-color: #7f0000 !important;
+  animation: padShake 0.35s ease;
+}
+
+/* Correct jump feedback */
+.lily-pad.correct-flash {
+  animation: padCorrect 0.4s ease;
+}
+
+/* ---------- Keyframes ---------- */
+
+@keyframes padHintPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(249, 168, 37, 0.0), 0 3px 6px rgba(0,0,0,0.25);
+    transform: scale(1.0);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(249, 168, 37, 0.55), 0 3px 6px rgba(0,0,0,0.25);
+    transform: scale(1.07);
+  }
+}
+
+@keyframes padShake {
+  0%   { transform: translateX(0); }
+  20%  { transform: translateX(-5px); }
+  40%  { transform: translateX(5px); }
+  60%  { transform: translateX(-4px); }
+  80%  { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes padCorrect {
+  0%   { transform: scale(1.0); }
+  40%  { transform: scale(1.25); }
+  100% { transform: scale(1.1); } /* ends at .active scale */
+}
+
+/* ---------- Frog wrapper ---------- */
+.frog-wrapper {
+  position: absolute;
+  /* Vertical: sit on top of pads */
+  bottom: calc(10% + clamp(40px, 7.5vw, 56px) + 2px);
+  /* Horizontal: driven by inline style (left %) */
+  transform: translateX(-50%);
+  /* Jump animation */
+  transition: left 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  z-index: 10;
+}
+
+@keyframes frogArcUp {
+  0%   { transform: translateX(-50%) translateY(0px) rotate(0deg); }
+  40%  { transform: translateX(-50%) translateY(-55px) rotate(-8deg); }
+  60%  { transform: translateX(-50%) translateY(-55px) rotate(8deg); }
+  100% { transform: translateX(-50%) translateY(0px) rotate(0deg); }
+}
+
+@keyframes frogCelebrate {
+  0%   { transform: translateX(-50%) translateY(0) rotate(0deg) scale(1); }
+  20%  { transform: translateX(-50%) translateY(-18px) rotate(-15deg) scale(1.1); }
+  40%  { transform: translateX(-50%) translateY(-25px) rotate(15deg) scale(1.15); }
+  60%  { transform: translateX(-50%) translateY(-10px) rotate(-10deg) scale(1.1); }
+  80%  { transform: translateX(-50%) translateY(-20px) rotate(10deg) scale(1.12); }
+  100% { transform: translateX(-50%) translateY(0) rotate(0deg) scale(1); }
+}
+
+.frog-wrapper.jumping {
+  animation: frogArcUp 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.frog-wrapper.celebrating {
+  animation: frogCelebrate 0.9s ease-in-out infinite;
+}
+
+/* ---------- Tutorial overlay ---------- */
+.frog-tutorial-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 40, 70, 0.72);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  z-index: 20;
+  padding: 1rem;
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+
+.frog-tutorial-overlay h3 {
+  color: #fff;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.95rem, 3vw, 1.3rem);
+  font-weight: 800;
+  margin: 0;
+}
+
+.frog-tutorial-text {
+  color: #e0f7fa;
+  font-size: clamp(0.8rem, 2.5vw, 1rem);
+  font-weight: 600;
+  margin: 0;
+  max-width: 32ch;
+  line-height: 1.4;
+}
+
+.frog-tutorial-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* Demo frog in tutorial */
+.frog-tutorial-demo {
+  position: relative;
+  width: 100%;
+  height: 60px;
+  display: flex;
+  align-items: center;
+}
+
+.frog-tutorial-demo-pads {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.frog-tutorial-mini-pad {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--pad-future);
+  border: 2px solid var(--pad-green-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #fff;
+  position: relative;
+}
+
+.frog-tutorial-mini-pad.demo-active {
+  background: var(--pad-active);
+  border-color: #1a3a1f;
+}
+
+@keyframes tutorialFrogHop {
+  0%   { left: 0%; transform: translateX(-50%) translateY(0); }
+  30%  { transform: translateX(-50%) translateY(-20px); }
+  50%  { left: 100%; transform: translateX(-50%) translateY(0); }
+  70%  { transform: translateX(-50%) translateY(-20px); }
+  100% { left: 200%; transform: translateX(-50%) translateY(0); }
+}
+
+.frog-tutorial-frog {
+  position: absolute;
+  bottom: 44px;
+  animation: tutorialFrogHop 2.4s ease-in-out infinite;
+  left: 0%;
+  transform: translateX(-50%);
+}
+
+/* ---------- Celebration banner inside pond ---------- */
+@keyframes roundWonBounce {
+  0%   { transform: translateX(-50%) translateY(30px); opacity: 0; }
+  30%  { transform: translateX(-50%) translateY(-6px); opacity: 1; }
+  60%  { transform: translateX(-50%) translateY(3px); }
+  100% { transform: translateX(-50%) translateY(0); opacity: 1; }
+}
+
+.frog-round-won-banner {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255,255,255,0.95);
+  border: 3px solid #43a047;
+  border-radius: 50px;
+  padding: 0.4rem 1.2rem;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.9rem, 2.5vw, 1.1rem);
+  font-weight: 800;
+  color: #2e7d32;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+  animation: roundWonBounce 0.5s ease-out forwards;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+}
+
+/* ---------- Screen reader only ---------- */
+.frog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Responsive: tablet / small desktop ---------- */
+@media (max-width: 860px) {
+  .frog-pond {
+    max-height: 260px;
+    min-height: 160px;
+  }
+
+  .lily-pad {
+    width: clamp(36px, 8vw, 48px);
+    height: clamp(36px, 8vw, 48px);
+    font-size: clamp(0.7rem, 2.2vw, 0.9rem);
+  }
+}
+
+/* ---------- Responsive: mobile ---------- */
+@media (max-width: 480px) {
+  .frog-pond {
+    max-height: 220px;
+    min-height: 140px;
+    aspect-ratio: unset;
+  }
+
+  .lily-pad {
+    width: clamp(32px, 8.5vw, 44px);
+    height: clamp(32px, 8.5vw, 44px);
+    font-size: clamp(0.65rem, 2.3vw, 0.82rem);
+    border-width: 2px;
+  }
+
+  .frog-equation {
+    font-size: 1.2rem;
+  }
+
+  .frog-problem-bar {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+/* ---------- 320px screens ---------- */
+@media (max-width: 360px) {
+  .lily-pad {
+    width: 30px;
+    height: 30px;
+    font-size: 0.6rem;
+    border-width: 2px;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .frog-wrapper {
+    transition: left 0.1s linear;
+  }
+
+  .frog-wrapper.jumping {
+    animation: none;
+  }
+
+  .frog-wrapper.celebrating {
+    animation: none;
+  }
+
+  .lily-pad.hint-pulse {
+    animation: none;
+    box-shadow: 0 0 0 5px rgba(249, 168, 37, 0.6), 0 3px 6px rgba(0,0,0,0.25);
+  }
+
+  .lily-pad.wrong {
+    animation: none;
+  }
+
+  .lily-pad.correct-flash {
+    animation: none;
+  }
+
+  .lily-pad,
+  .frog-jump-dot,
+  .frog-round-dot {
+    transition: none;
+  }
+
+  .frog-tutorial-frog {
+    animation: none;
+  }
+}

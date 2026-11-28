@@ -3,6 +3,7 @@ import { makePlaceholder } from '../PlaceholderModule';
 import { Task1PaperBin } from './tasks/Task1PaperBin';
 import { Task2OrderBlocks } from './tasks/Task2OrderBlocks';
 import { Task3CountBlocks } from './tasks/Task3CountBlocks';
+import { Task4FrogJump } from './tasks/Task4FrogJump';
 
 const overview = {
   classLabel: 'Class 1',
@@ -38,6 +39,7 @@ export const level16Topic: Topic = {
         { title: 'Task 1', component: Task1PaperBin },
         { title: 'Task 2', component: Task2OrderBlocks },
         { title: 'Task 3', component: Task3CountBlocks },
+        { title: 'Task 4', component: Task4FrogJump },
       ],
       info: {
         levelCode: '16.0',
