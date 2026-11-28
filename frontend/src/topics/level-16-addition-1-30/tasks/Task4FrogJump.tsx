@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RotateCcw, PlayCircle } from 'lucide-react';
 import { WinOverlay } from '../../../components/WinOverlay';
 import { PlusOne } from '../../../components/PlusOne';
@@ -21,78 +21,92 @@ import './task4-frog-jump.css';
 import '../level16.css';
 
 // ── Timing constants ──────────────────────────────────────────────────────────
-const JUMP_ANIM_MS = 420;      // matches CSS transition + keyframe duration
-const WRONG_FLASH_MS = 380;    // wrong-pad shake duration
-const ROUND_ADVANCE_MS = 1400; // total pause before next round starts
-const WIN_DELAY_MS = 500;      // delay before WinOverlay fades in
+const JUMP_ANIM_MS    = 420;   // matches CSS animation duration
+const WRONG_FLASH_MS  = 350;
+const ROUND_ADVANCE_MS = 1400;
+const WIN_DELAY_MS    = 500;
 
-// ── Tutorial step definitions ─────────────────────────────────────────────────
-interface TutorialStep {
-  text: string;
-  highlightPad: number | null;
-}
+// ── Tutorial ──────────────────────────────────────────────────────────────────
+interface TutorialStep { text: string; highlightPad: number | null; }
 
 const TUTORIAL_DEMO_A = 2;
-
 const TUTORIAL_STEPS: TutorialStep[] = [
-  { text: '🐸 The frog sits on a lily pad. That is the starting number!', highlightPad: TUTORIAL_DEMO_A },
-  { text: '👆 Tap the NEXT lily pad to make the frog jump forward!', highlightPad: TUTORIAL_DEMO_A + 1 },
-  { text: '🎉 Keep jumping until you reach the answer. Each jump adds 1!', highlightPad: null },
+  { text: '🐸 The frog sits on its starting lily pad!',                           highlightPad: TUTORIAL_DEMO_A     },
+  { text: '👆 Tap the NEXT pad to make the frog jump forward one step!',          highlightPad: TUTORIAL_DEMO_A + 1 },
+  { text: '🎉 Keep jumping until you reach the answer. Each jump adds 1!',         highlightPad: null                },
 ];
 const TUTORIAL_STEP_MS = 2200;
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function padLeftPercent(padIndex: number): number {
-  // Pads span from ~2% to ~98% of the pond width (the pad-row is left:2% right:2%)
-  // 11 pads, 0-indexed, evenly spaced.
-  return (padIndex / (PAD_COUNT - 1)) * 100;
-}
-
+// ── Fresh-game helper ─────────────────────────────────────────────────────────
 function buildFreshGame() {
   const problems = makeProblems();
   return { problems, round: 1, frogPos: problems[0].a };
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
-
 export const Task4FrogJump = ({ onNext }: TaskProps) => {
   // Core game state
-  const [problems, setProblems] = useState<FrogProblem[]>(() => makeProblems());
-  const [round, setRound] = useState(1);
-  const [frogPos, setFrogPos] = useState(() => problems[0]?.a ?? 0);
+  const [problems, setProblems]       = useState<FrogProblem[]>(() => makeProblems());
+  const [round,    setRound]           = useState(1);
+  const [frogPos,  setFrogPos]         = useState(() => problems[0]?.a ?? 0);
 
   // Animation / feedback state
-  const [isJumping, setIsJumping] = useState(false);
-  const [wrongPad, setWrongPad] = useState<number | null>(null);
-  const [correctPad, setCorrectPad] = useState<number | null>(null);
-  const [roundWon, setRoundWon] = useState(false);
+  const [isJumping,   setIsJumping]   = useState(false);
+  const [wrongPad,    setWrongPad]    = useState<number | null>(null);
+  const [correctPad,  setCorrectPad]  = useState<number | null>(null);
+  const [roundWon,    setRoundWon]    = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  const [gameComplete, setGameComplete] = useState(false);
 
   // Tutorial state
   const [showTutorial, setShowTutorial] = useState(true);
   const [tutorialStep, setTutorialStep] = useState(0);
 
-  // Announcement for screen readers
+  // Screen-reader announcements
   const [announcement, setAnnouncement] = useState('');
 
-  // Floats for the +1 animation
+  // +1 floats
   const floats = useFloats();
 
-  // Pad element refs (for keyboard arrow navigation)
-  const padRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Pad element refs (keyboard navigation + position measurement)
+  const padRefs  = useRef<(HTMLButtonElement | null)[]>([]);
+  const pondRef  = useRef<HTMLDivElement>(null);
 
-  // Jump timer ref (for cleanup)
-  const jumpTimer = useRef<number | undefined>(undefined);
+  // Frog left position in pond-relative pixels (measured from pad centres)
+  const [frogLeft, setFrogLeft] = useState<number | null>(null);
+
+  // Timer refs
+  const jumpTimer  = useRef<number | undefined>(undefined);
   const roundTimer = useRef<number | undefined>(undefined);
 
-  // ── Derived values ────────────────────────────────────────────────────────
-  const problem = problems[round - 1];
-  // We trigger the win overlay once the game is fully complete
-  const [gameComplete, setGameComplete] = useState(false);
-  const showWin = useDelayedFlag(gameComplete, WIN_DELAY_MS);
+  // ── Measure pad centres and update frog position ──────────────────────────
+  const measureFrogLeft = useCallback((padIndex: number) => {
+    const pond = pondRef.current;
+    const pad  = padRefs.current[padIndex];
+    if (!pond || !pad) return;
+    const pondRect = pond.getBoundingClientRect();
+    const padRect  = pad.getBoundingClientRect();
+    // Centre of this pad relative to the pond's left edge
+    const centre = (padRect.left + padRect.width / 2) - pondRect.left;
+    setFrogLeft(centre);
+  }, []);
 
-  const madeJumps = problem ? jumpsMade(frogPos, problem) : 0;
+  // Re-measure whenever frogPos changes (after layout)
+  useLayoutEffect(() => {
+    measureFrogLeft(frogPos);
+  }, [frogPos, measureFrogLeft]);
+
+  // Re-measure on window resize so the frog stays centred on its pad
+  useEffect(() => {
+    const onResize = () => measureFrogLeft(frogPos);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, [frogPos, measureFrogLeft]);
+
+  // ── Derived values ────────────────────────────────────────────────────────
+  const problem    = problems[round - 1];
+  const showWin    = useDelayedFlag(gameComplete, WIN_DELAY_MS);
+  const madeJumps  = problem ? jumpsMade(frogPos, problem) : 0;
   const totalJumps = problem ? problem.b : 0;
 
   // ── Idle hint ─────────────────────────────────────────────────────────────
@@ -104,11 +118,8 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
 
   // ── Tutorial auto-advance ─────────────────────────────────────────────────
   useEffect(() => {
-    if (!showTutorial) return;
-    if (tutorialStep >= TUTORIAL_STEPS.length - 1) return;
-    const t = window.setTimeout(() => {
-      setTutorialStep((s) => s + 1);
-    }, TUTORIAL_STEP_MS);
+    if (!showTutorial || tutorialStep >= TUTORIAL_STEPS.length - 1) return;
+    const t = window.setTimeout(() => setTutorialStep((s) => s + 1), TUTORIAL_STEP_MS);
     return () => window.clearTimeout(t);
   }, [showTutorial, tutorialStep]);
 
@@ -127,10 +138,10 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
   const reset = useCallback(() => {
     window.clearTimeout(jumpTimer.current);
     window.clearTimeout(roundTimer.current);
-    const { problems: newProblems, round: newRound, frogPos: newFrogPos } = buildFreshGame();
-    setProblems(newProblems);
-    setRound(newRound);
-    setFrogPos(newFrogPos);
+    const { problems: p, round: r, frogPos: fp } = buildFreshGame();
+    setProblems(p);
+    setRound(r);
+    setFrogPos(fp);
     setIsJumping(false);
     setWrongPad(null);
     setCorrectPad(null);
@@ -138,26 +149,22 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     setCelebrating(false);
     setGameComplete(false);
     floats.clear();
-    setAnnouncement('Game reset. ' + `Start at ${newProblems[0].a}, jump ${newProblems[0].b} times.`);
+    setAnnouncement(`Game reset. Start at ${p[0].a}, jump ${p[0].b} times.`);
     poke();
   }, [floats, poke]);
 
   // ── Pad click handler ─────────────────────────────────────────────────────
   const handlePadClick = useCallback((padNum: number) => {
-    // Debounce: block during animation, round-won pause, tutorial, or game over
-    if (isJumping || roundWon || gameComplete || showTutorial) return;
-    if (!problem) return;
-
-    poke(); // reset idle hint timer on any interaction
+    if (isJumping || roundWon || gameComplete || showTutorial || !problem) return;
+    poke();
 
     if (!isValidJump(frogPos, padNum)) {
-      // Wrong tap — flash red, announce
       setWrongPad(padNum);
-      const msg =
+      setAnnouncement(
         padNum < frogPos + 1
           ? 'Already jumped there! Go forward.'
-          : 'Too far! Jump one pad at a time.';
-      setAnnouncement(msg);
+          : 'Too far! Jump one pad at a time.',
+      );
       window.setTimeout(() => setWrongPad(null), WRONG_FLASH_MS);
       return;
     }
@@ -166,17 +173,16 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     setIsJumping(true);
     setCorrectPad(padNum);
     floats.add();
-    setFrogPos(padNum);
+    setFrogPos(padNum);   // triggers useLayoutEffect → measureFrogLeft
 
-    const newMade = jumpsMade(padNum, problem) + 1; // +1 since we already updated frogPos direction
-    setAnnouncement(`Jump! ${padNum}. ${newMade} of ${totalJumps} jumps.`);
+    const made = jumpsMade(padNum, problem) + 1;
+    setAnnouncement(`Jump to ${padNum}! ${made} of ${totalJumps}.`);
 
     jumpTimer.current = window.setTimeout(() => {
       setIsJumping(false);
       setCorrectPad(null);
 
       if (isRoundComplete(padNum, problem)) {
-        // ── Round complete ────────────────────────────────────────────────
         setCelebrating(true);
         setRoundWon(true);
         setAnnouncement(`Yes! ${problem.a} + ${problem.b} = ${problem.answer}! 🎉`);
@@ -185,10 +191,8 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
         roundTimer.current = window.setTimeout(() => {
           setCelebrating(false);
           setRoundWon(false);
-
           const nextRound = round + 1;
           if (isGameComplete(nextRound, ROUNDS_PER_GAME)) {
-            // All rounds done!
             setGameComplete(true);
             setAnnouncement('Amazing! You finished all the problems!');
           } else {
@@ -208,52 +212,52 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     floats, poke, stopHint,
   ]);
 
-  // ── Keyboard: arrow key navigation between pads ───────────────────────────
-  const handlePadKeyDown = useCallback((e: React.KeyboardEvent<HTMLButtonElement>, padNum: number) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const next = Math.min(padNum + 1, PAD_COUNT - 1);
-      padRefs.current[next]?.focus();
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      const prev = Math.max(padNum - 1, 0);
-      padRefs.current[prev]?.focus();
-    }
-  }, []);
+  // ── Keyboard: arrow keys move focus between pads ──────────────────────────
+  const handlePadKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, padNum: number) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        padRefs.current[Math.min(padNum + 1, PAD_COUNT - 1)]?.focus();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        padRefs.current[Math.max(padNum - 1, 0)]?.focus();
+      }
+    },
+    [],
+  );
 
   // ── Cleanup on unmount ────────────────────────────────────────────────────
-  useEffect(() => {
-    return () => {
-      window.clearTimeout(jumpTimer.current);
-      window.clearTimeout(roundTimer.current);
-    };
+  useEffect(() => () => {
+    window.clearTimeout(jumpTimer.current);
+    window.clearTimeout(roundTimer.current);
   }, []);
 
-  // ── Pad CSS class builder ─────────────────────────────────────────────────
+  // ── Pad CSS classes ───────────────────────────────────────────────────────
   const padClass = (i: number): string => {
-    const classes: string[] = [];
-    if (i === wrongPad) classes.push('wrong');
-    else if (i === correctPad) classes.push('correct-flash');
-    else if (i === frogPos) classes.push('active');
-    else if (problem && i < frogPos && i >= problem.a) classes.push('past');
-    if (i === hintPad && !roundWon && !gameComplete) classes.push('hint-pulse');
-    return classes.join(' ');
+    const c: string[] = [];
+    if      (i === wrongPad)                          c.push('wrong');
+    else if (i === correctPad)                        c.push('correct-flash');
+    else if (i === frogPos)                           c.push('active');
+    else if (problem && i < frogPos && i >= problem.a) c.push('past');
+    if (i === hintPad && !roundWon && !gameComplete)  c.push('hint-pulse');
+    return c.join(' ');
   };
 
-  // ── Current tutorial step ─────────────────────────────────────────────────
   const currentTutorialStep = TUTORIAL_STEPS[tutorialStep];
+  const equationComplete    = problem && isRoundComplete(frogPos, problem);
 
-  // ── Equation display ──────────────────────────────────────────────────────
-  const equationComplete = problem && isRoundComplete(frogPos, problem);
+  // ── Frog style: left is in px so it tracks exact pad centres ─────────────
+  const frogStyle: React.CSSProperties =
+    frogLeft !== null
+      ? { left: `${frogLeft}px` }
+      : { left: '0px', opacity: 0 };   // hidden until first measurement
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <section className="refresher-card frog-jump-task" id="frog-jump-task">
-      <h2 className="task-heading" id="task-4-heading">
-        Task 4
-      </h2>
+      <h2 className="task-heading" id="task-4-heading">Task 4</h2>
 
-      {/* Header: caption + tutorial replay */}
+      {/* ── Header ── */}
       <div className="frog-jump-header">
         <p className="refresher-caption" id="frog-jump-caption">
           Help the frog jump to the answer!
@@ -269,7 +273,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
         </button>
       </div>
 
-      {/* Problem bar: equation + jump dots */}
+      {/* ── Problem bar ── */}
       {problem && (
         <div className="frog-problem-bar" id="frog-problem-bar" aria-label="Current problem">
           <div className="frog-equation" id="frog-equation" aria-live="polite">
@@ -279,10 +283,12 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
             {' = '}
             {equationComplete
               ? <span className="eq-answer">{problem.answer}</span>
-              : <span className="eq-blank" aria-label="answer blank" />
-            }
+              : <span className="eq-blank" aria-label="answer blank" />}
           </div>
-          <div className="frog-jumps-info" aria-label={`${madeJumps} of ${totalJumps} jumps made`}>
+          <div
+            className="frog-jumps-info"
+            aria-label={`${madeJumps} of ${totalJumps} jumps made`}
+          >
             <span className="frog-jumps-label">Jumps</span>
             <div className="frog-jump-dots" aria-hidden="true">
               {Array.from({ length: totalJumps }, (_, i) => (
@@ -296,7 +302,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
         </div>
       )}
 
-      {/* Controls: reset + round progress */}
+      {/* ── Controls ── */}
       <div className="frog-controls">
         <button
           id="frog-reset-btn"
@@ -307,111 +313,139 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
           <RotateCcw size={14} />
           {' '}Reset
         </button>
-        <div className="frog-round-progress" aria-label={`Round ${round} of ${ROUNDS_PER_GAME}`}>
+        <div
+          className="frog-round-progress"
+          aria-label={`Round ${round} of ${ROUNDS_PER_GAME}`}
+        >
           {Array.from({ length: ROUNDS_PER_GAME }, (_, i) => {
             const idx = i + 1;
-            const cls =
-              idx < round ? 'done' :
-              idx === round ? 'current' :
-              '';
-            return <span key={i} className={`frog-round-dot${cls ? ` ${cls}` : ''}`} aria-hidden="true" />;
+            const cls = idx < round ? 'done' : idx === round ? 'current' : '';
+            return (
+              <span
+                key={i}
+                className={`frog-round-dot${cls ? ` ${cls}` : ''}`}
+                aria-hidden="true"
+              />
+            );
           })}
         </div>
       </div>
 
-      {/* Pond */}
-      <div
-        className="frog-pond"
-        id="frog-pond"
-        role="region"
-        aria-label="Frog pond number line"
-      >
-        {/* Lily pad row */}
-        <div className="frog-pad-row" id="frog-pad-row" role="group" aria-label="Lily pads 0 to 10">
-          {Array.from({ length: PAD_COUNT }, (_, i) => (
-            <button
-              key={i}
-              id={`frog-pad-${i}`}
-              ref={(el) => { padRefs.current[i] = el; }}
-              className={`lily-pad ${padClass(i)}`}
-              aria-label={`Lily pad ${i}${frogPos === i ? ', frog is here' : ''}`}
-              aria-pressed={frogPos === i}
-              onClick={() => handlePadClick(i)}
-              onKeyDown={(e) => handlePadKeyDown(e, i)}
-              disabled={gameComplete}
-            >
-              {i}
-            </button>
-          ))}
-        </div>
+      {/* ── Pond wrap (contains the win banner above the pond) ── */}
+      <div className="frog-pond-wrap">
 
-        {/* Frog */}
-        <div
-          className={`frog-wrapper${isJumping ? ' jumping' : ''}${celebrating ? ' celebrating' : ''}`}
-          id="frog-wrapper"
-          aria-hidden="true"
-          style={{ left: `${padLeftPercent(frogPos)}%` }}
-        >
-          <FrogSvg size={50} />
-        </div>
-
-        {/* +1 floats */}
-        {floats.floats.map((f) => (
-          <PlusOne key={f.id} onDone={() => floats.remove(f.id)} />
-        ))}
-
-        {/* Round won banner */}
+        {/* Round-won banner floats above the pond */}
         {roundWon && problem && (
           <div className="frog-round-won-banner" aria-hidden="true">
             🎉 {problem.a} + {problem.b} = {problem.answer}!
           </div>
         )}
 
-        {/* Tutorial overlay */}
-        {showTutorial && currentTutorialStep && (
-          <div className="frog-tutorial-overlay" id="frog-tutorial-overlay" role="dialog" aria-modal="true" aria-label="How to play tutorial">
-            <h3>How to play</h3>
-            <p className="frog-tutorial-text">{currentTutorialStep.text}</p>
+        {/* ── Pond ── */}
+        <div
+          className="frog-pond"
+          id="frog-pond"
+          ref={pondRef}
+          role="region"
+          aria-label="Frog pond number line"
+        >
+          {/* Water surface */}
+          <div className="frog-water" aria-hidden="true" />
 
-            {/* Mini demo */}
-            <div className="frog-tutorial-demo" aria-hidden="true">
-              <div className="frog-tutorial-demo-pads">
-                {[TUTORIAL_DEMO_A, TUTORIAL_DEMO_A + 1, TUTORIAL_DEMO_A + 2].map((n) => (
-                  <div
-                    key={n}
-                    className={`frog-tutorial-mini-pad${currentTutorialStep.highlightPad === n ? ' demo-active' : ''}`}
-                  >
-                    {n}
-                  </div>
-                ))}
-              </div>
-              <div className="frog-tutorial-frog" aria-hidden="true">
-                <FrogSvg size={30} />
-              </div>
-            </div>
-
-            <div className="frog-tutorial-actions">
+          {/* Lily pad row */}
+          <div
+            className="frog-pad-row"
+            id="frog-pad-row"
+            role="group"
+            aria-label="Lily pads 0 to 10"
+          >
+            {Array.from({ length: PAD_COUNT }, (_, i) => (
               <button
-                id="frog-tutorial-skip-btn"
-                className="btn btn-primary btn-sm"
-                onClick={skipTutorial}
-                autoFocus
+                key={i}
+                id={`frog-pad-${i}`}
+                ref={(el) => { padRefs.current[i] = el; }}
+                className={`lily-pad ${padClass(i)}`}
+                aria-label={`Lily pad ${i}${frogPos === i ? ', frog is here' : ''}`}
+                aria-pressed={frogPos === i}
+                onClick={() => handlePadClick(i)}
+                onKeyDown={(e) => handlePadKeyDown(e, i)}
+                disabled={gameComplete}
               >
-                Got it! Let&apos;s play
+                {i}
               </button>
-            </div>
+            ))}
           </div>
-        )}
 
-        {/* Win overlay */}
-        {showWin && (
-          <WinOverlay
-            idPrefix="frog"
-            title="Amazing! You hopped through all the problems! 🐸"
-            onTryAgain={reset}
-            onNext={onNext}
-          />
-        )}
+          {/* Frog — left driven by measured pad-centre px */}
+          <div
+            className={`frog-wrapper${isJumping ? ' jumping' : ''}${celebrating ? ' celebrating' : ''}`}
+            id="frog-wrapper"
+            aria-hidden="true"
+            style={frogStyle}
+          >
+            <FrogSvg size={48} />
+            <div className="frog-shadow" />
+          </div>
+
+          {/* +1 floats */}
+          {floats.floats.map((f) => (
+            <PlusOne key={f.id} onDone={() => floats.remove(f.id)} />
+          ))}
+
+          {/* Tutorial overlay */}
+          {showTutorial && currentTutorialStep && (
+            <div
+              className="frog-tutorial-overlay"
+              id="frog-tutorial-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label="How to play tutorial"
+            >
+              <h3>How to play</h3>
+              <p className="frog-tutorial-text">{currentTutorialStep.text}</p>
+
+              {/* Mini animated demo */}
+              <div className="frog-tutorial-demo" aria-hidden="true">
+                <div className="frog-tutorial-demo-pads">
+                  {[TUTORIAL_DEMO_A, TUTORIAL_DEMO_A + 1, TUTORIAL_DEMO_A + 2].map((n) => (
+                    <div
+                      key={n}
+                      className={`frog-tutorial-mini-pad${
+                        currentTutorialStep.highlightPad === n ? ' demo-active' : ''
+                      }`}
+                    >
+                      {n}
+                    </div>
+                  ))}
+                </div>
+                <div className="frog-tutorial-frog" aria-hidden="true">
+                  <FrogSvg size={28} />
+                </div>
+              </div>
+
+              <div className="frog-tutorial-actions">
+                <button
+                  id="frog-tutorial-skip-btn"
+                  className="btn btn-primary btn-sm"
+                  onClick={skipTutorial}
+                  autoFocus
+                >
+                  Got it! Let&apos;s play
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Win overlay */}
+          {showWin && (
+            <WinOverlay
+              idPrefix="frog"
+              title="Amazing! You hopped through all the problems! 🐸"
+              onTryAgain={reset}
+              onNext={onNext}
+            />
+          )}
+        </div>
       </div>
 
       {/* Accessible live region */}
