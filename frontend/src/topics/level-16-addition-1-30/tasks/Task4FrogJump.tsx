@@ -22,10 +22,11 @@ import './task4-frog-jump.css';
 import '../level16.css';
 
 // ── Timing constants ──────────────────────────────────────────────────────────
-const JUMP_ANIM_MS    = 420;   // matches CSS animation duration
-const WRONG_FLASH_MS  = 350;
-const ROUND_ADVANCE_MS = 1400;
-const WIN_DELAY_MS    = 500;
+const JUMP_SETTLE_MS = 460;   // matches 420ms CSS transition + frogArcUp settle
+const WRONG_FLASH_MS = 350;
+const CELEBRATE_MS   = 960;   // matches 3 × 320ms vertical hops in CSS
+const BANNER_MS      = 4500;  // round-won banner pause after celebration
+const WIN_DELAY_MS   = 450;
 
 // ── Tutorial ──────────────────────────────────────────────────────────────────
 interface TutorialStep { text: string; highlightPad: number | null; }
@@ -77,19 +78,32 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
   const [frogLeft, setFrogLeft] = useState<number | null>(null);
 
   // Timer refs
-  const jumpTimer  = useRef<number | undefined>(undefined);
-  const roundTimer = useRef<number | undefined>(undefined);
+  const jumpTimer      = useRef<number | undefined>(undefined);
+  const celebrateTimer = useRef<number | undefined>(undefined);
+  const roundTimer     = useRef<number | undefined>(undefined);
+  const wrongTimer     = useRef<number | undefined>(undefined);
+
+  const clearAllTimers = useCallback(() => {
+    window.clearTimeout(jumpTimer.current);
+    window.clearTimeout(celebrateTimer.current);
+    window.clearTimeout(roundTimer.current);
+    window.clearTimeout(wrongTimer.current);
+  }, []);
 
   // ── Measure pad centres and update frog position ──────────────────────────
   const measureFrogLeft = useCallback((padIndex: number) => {
     const pond = pondRef.current;
     const pad  = padRefs.current[padIndex];
     if (!pond || !pad) return;
+    // Prefer layout offsets (immune to CSS scale/shake transforms); fall back to rect
+    if (pad.offsetWidth > 0) {
+      const rowOffset = pad.parentElement ? pad.parentElement.offsetLeft : 0;
+      setFrogLeft(rowOffset + pad.offsetLeft + pad.offsetWidth / 2);
+      return;
+    }
     const pondRect = pond.getBoundingClientRect();
     const padRect  = pad.getBoundingClientRect();
-    // Centre of this pad relative to the pond's left edge
-    const centre = (padRect.left + padRect.width / 2) - pondRect.left;
-    setFrogLeft(centre);
+    setFrogLeft((padRect.left + padRect.width / 2) - pondRect.left);
   }, []);
 
   // Re-measure whenever frogPos changes (after layout)
@@ -97,11 +111,20 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     measureFrogLeft(frogPos);
   }, [frogPos, measureFrogLeft]);
 
-  // Re-measure on window resize so the frog stays centred on its pad
+  // Re-measure on pond or window resize so the frog stays centred on its pad
   useEffect(() => {
     const onResize = () => measureFrogLeft(frogPos);
     window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
+    const pond = pondRef.current;
+    const observer =
+      pond && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(onResize)
+        : null;
+    if (pond && observer) observer.observe(pond);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      observer?.disconnect();
+    };
   }, [frogPos, measureFrogLeft]);
 
   // ── Derived values ────────────────────────────────────────────────────────
@@ -112,7 +135,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
 
   // ── Idle hint ─────────────────────────────────────────────────────────────
   const { hint: hintPad, poke, stop: stopHint } = useIdleHint<number>(() => {
-    if (!problem || roundWon || gameComplete || showTutorial) return null;
+    if (!problem || celebrating || roundWon || gameComplete || showTutorial) return null;
     const next = frogPos + 1;
     return next <= problem.answer ? next : null;
   });
@@ -137,8 +160,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
 
   // ── Reset ─────────────────────────────────────────────────────────────────
   const reset = useCallback(() => {
-    window.clearTimeout(jumpTimer.current);
-    window.clearTimeout(roundTimer.current);
+    clearAllTimers();
     const { problems: p, round: r, frogPos: fp } = buildFreshGame();
     setProblems(p);
     setRound(r);
@@ -152,11 +174,11 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     floats.clear();
     setAnnouncement(`Game reset. ${problemInstruction(p[0])}`);
     poke();
-  }, [floats, poke]);
+  }, [clearAllTimers, floats, poke]);
 
   // ── Pad click handler ─────────────────────────────────────────────────────
   const handlePadClick = useCallback((padNum: number) => {
-    if (isJumping || roundWon || gameComplete || showTutorial || !problem) return;
+    if (isJumping || celebrating || roundWon || gameComplete || showTutorial || !problem) return;
     poke();
 
     if (!isValidJump(frogPos, padNum)) {
@@ -166,7 +188,8 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
           ? 'Already jumped there! Go forward.'
           : 'Too far! Jump one pad at a time.',
       );
-      window.setTimeout(() => setWrongPad(null), WRONG_FLASH_MS);
+      window.clearTimeout(wrongTimer.current);
+      wrongTimer.current = window.setTimeout(() => setWrongPad(null), WRONG_FLASH_MS);
       return;
     }
 
@@ -176,7 +199,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     floats.add();
     setFrogPos(padNum);   // triggers useLayoutEffect → measureFrogLeft
 
-    const made = jumpsMade(padNum, problem) + 1;
+    const made = jumpsMade(padNum, problem);
     setAnnouncement(`Jump to ${padNum}! ${made} of ${totalJumps}.`);
 
     jumpTimer.current = window.setTimeout(() => {
@@ -184,30 +207,36 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
       setCorrectPad(null);
 
       if (isRoundComplete(padNum, problem)) {
+        // 1. Frog has landed at centre of final pad → celebrate with vertical hops in place
         setCelebrating(true);
-        setRoundWon(true);
-        setAnnouncement(`Yes! ${problem.a} + ${problem.b} = ${problem.answer}! 🎉`);
         stopHint();
 
-        roundTimer.current = window.setTimeout(() => {
+        // 2. After vertical celebration hops finish, reveal success banner
+        celebrateTimer.current = window.setTimeout(() => {
           setCelebrating(false);
-          setRoundWon(false);
-          const nextRound = round + 1;
-          if (isGameComplete(nextRound, ROUNDS_PER_GAME)) {
-            setGameComplete(true);
-            setAnnouncement('Amazing! You finished all the problems!');
-          } else {
-            const nextProblem = problems[nextRound - 1];
-            setRound(nextRound);
-            setFrogPos(nextProblem.a);
-            setAnnouncement(`Round ${nextRound}. ${problemInstruction(nextProblem)}`);
-            poke();
-          }
-        }, ROUND_ADVANCE_MS);
+          setRoundWon(true);
+          setAnnouncement(`Yes! ${problem.a} + ${problem.b} = ${problem.answer}! 🎉`);
+
+          // 3. After banner displays, advance to next round or complete game
+          roundTimer.current = window.setTimeout(() => {
+            setRoundWon(false);
+            const nextRound = round + 1;
+            if (isGameComplete(nextRound, ROUNDS_PER_GAME)) {
+              setGameComplete(true);
+              setAnnouncement('Amazing! You finished all the problems!');
+            } else {
+              const nextProblem = problems[nextRound - 1];
+              setRound(nextRound);
+              setFrogPos(nextProblem.a);
+              setAnnouncement(`Round ${nextRound}. ${problemInstruction(nextProblem)}`);
+              poke();
+            }
+          }, BANNER_MS);
+        }, CELEBRATE_MS);
       }
-    }, JUMP_ANIM_MS + 60);
+    }, JUMP_SETTLE_MS);
   }, [
-    isJumping, roundWon, gameComplete, showTutorial,
+    isJumping, celebrating, roundWon, gameComplete, showTutorial,
     problem, frogPos, totalJumps,
     round, problems,
     floats, poke, stopHint,
@@ -229,18 +258,20 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
 
   // ── Cleanup on unmount ────────────────────────────────────────────────────
   useEffect(() => () => {
-    window.clearTimeout(jumpTimer.current);
-    window.clearTimeout(roundTimer.current);
-  }, []);
+    clearAllTimers();
+  }, [clearAllTimers]);
 
   // ── Pad CSS classes ───────────────────────────────────────────────────────
   const padClass = (i: number): string => {
     const c: string[] = [];
-    if      (i === wrongPad)                          c.push('wrong');
-    else if (i === correctPad)                        c.push('correct-flash');
-    else if (i === frogPos)                           c.push('active');
+    if      (i === wrongPad)                           c.push('wrong');
+    else if (i === correctPad)                         c.push('correct-flash');
+    else if (i === frogPos)                            c.push('active');
     else if (problem && i < frogPos && i >= problem.a) c.push('past');
-    if (i === hintPad && !roundWon && !gameComplete)  c.push('hint-pulse');
+    if (problem && (celebrating || roundWon) && i === problem.answer) {
+      c.push('answer-glow');
+    }
+    if (i === hintPad && !celebrating && !roundWon && !gameComplete) c.push('hint-pulse');
     return c.join(' ');
   };
 
@@ -287,11 +318,11 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
                 ? <span className="eq-answer">{problem.answer}</span>
                 : <span className="eq-blank" aria-label="answer blank" />}
             </div>
-            {!equationComplete && (
-              <p className="frog-instruction" id="frog-instruction" aria-hidden="true">
-                {problemInstruction(problem)}
-              </p>
-            )}
+            <p className="frog-instruction" id="frog-instruction" aria-hidden="true">
+              {equationComplete
+                ? `Frog landed on ${problem.answer}!`
+                : problemInstruction(problem)}
+            </p>
           </div>
           <div
             className="frog-jumps-info"
@@ -345,7 +376,10 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
         {/* Round-won banner floats above the pond */}
         {roundWon && problem && (
           <div className="frog-round-won-banner" aria-hidden="true">
-            🎉 {problem.a} + {problem.b} = {problem.answer}!
+            <span className="frog-won-emoji">🎉</span>
+            <span className="frog-won-eq">
+              {problem.a} + {problem.b} = {problem.answer}
+            </span>
           </div>
         )}
 
@@ -384,15 +418,19 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
             ))}
           </div>
 
-          {/* Frog — left driven by measured pad-centre px */}
+          {/* Frog — outer anchor tracks exact pad centre; inner hopper animates vertically only */}
           <div
-            className={`frog-wrapper${isJumping ? ' jumping' : ''}${celebrating ? ' celebrating' : ''}`}
+            className="frog-wrapper"
             id="frog-wrapper"
             aria-hidden="true"
             style={frogStyle}
           >
-            <FrogSvg size={48} />
-            <div className="frog-shadow" />
+            <div
+              className={`frog-hopper${isJumping ? ' jumping' : ''}${celebrating ? ' celebrating' : ''}`}
+            >
+              <FrogSvg size={48} />
+            </div>
+            <div className={`frog-shadow${isJumping || celebrating ? ' airborne' : ''}`} />
           </div>
 
           {/* +1 floats */}

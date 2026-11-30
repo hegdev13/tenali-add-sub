@@ -1,5 +1,5 @@
 import { LayoutGrid, Code2, Atom } from 'lucide-react';
-import { TOPICS } from '../topics';
+import { TOPICS, getTopicActivityCount } from '../topics';
 import { TopicIcon } from './TopicIcon';
 
 interface SidebarProps {
@@ -49,7 +49,7 @@ export const Sidebar = ({ selectedTopicId, onHome, onSelectTopic, onOpenGuide }:
             <TopicIcon name={topic.iconName} />
             <span>{topic.title}</span>
           </div>
-          <span className="pill-count">{topic.modules.length}</span>
+          <span className="pill-count">{getTopicActivityCount(topic)}</span>
         </button>
       ))}
     </nav>
