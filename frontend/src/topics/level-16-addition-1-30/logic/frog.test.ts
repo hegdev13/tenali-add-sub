@@ -4,6 +4,7 @@ import {
   MAX_JUMPS,
   PAD_MAX,
   PAD_MIN,
+  PROBLEM_POOL,
   ROUNDS_PER_GAME,
   isGameComplete,
   isRoundComplete,
@@ -11,8 +12,59 @@ import {
   jumpsMade,
   jumpsRemaining,
   makeProblems,
+  problemInstruction,
   type FrogProblem,
 } from './frog';
+
+// ---------------------------------------------------------------------------
+// PROBLEM_POOL invariants
+// ---------------------------------------------------------------------------
+
+describe('PROBLEM_POOL', () => {
+  it('contains only pairs where b >= 1', () => {
+    for (const [, b] of PROBLEM_POOL) {
+      expect(b).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('contains only pairs where b <= MAX_JUMPS', () => {
+    for (const [, b] of PROBLEM_POOL) {
+      expect(b).toBeLessThanOrEqual(MAX_JUMPS);
+    }
+  });
+
+  it('contains only pairs where a >= PAD_MIN', () => {
+    for (const [a] of PROBLEM_POOL) {
+      expect(a).toBeGreaterThanOrEqual(PAD_MIN);
+    }
+  });
+
+  it('contains only pairs where a + b <= PAD_MAX', () => {
+    for (const [a, b] of PROBLEM_POOL) {
+      expect(a + b).toBeLessThanOrEqual(PAD_MAX);
+    }
+  });
+
+  it('covers every b value from 1 to MAX_JUMPS', () => {
+    for (let b = 1; b <= MAX_JUMPS; b++) {
+      const found = PROBLEM_POOL.some(([, pb]) => pb === b);
+      expect(found, `No pair with b=${b} in pool`).toBe(true);
+    }
+  });
+
+  it('covers every starting pad a from 0 to 9 at least once', () => {
+    for (let a = 0; a <= PAD_MAX - 1; a++) {
+      const found = PROBLEM_POOL.some(([pa]) => pa === a);
+      expect(found, `No pair with a=${a} in pool`).toBe(true);
+    }
+  });
+
+  it('is large enough to always supply ROUNDS_PER_GAME non-consecutive pairs', () => {
+    // Pool must have at least ROUNDS_PER_GAME + 1 entries so we can always
+    // skip one consecutive duplicate and still have enough.
+    expect(PROBLEM_POOL.length).toBeGreaterThan(ROUNDS_PER_GAME);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // makeProblems
@@ -90,6 +142,79 @@ describe('makeProblems', () => {
     const b = makeProblems(5, seededRng(999));
     // Very unlikely to be identical across all five
     expect(a).not.toEqual(b);
+  });
+
+  // ── Variety tests ─────────────────────────────────────────────────────────
+
+  it('across many games, every b value from 1 to MAX_JUMPS appears at least once', () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const p of makeProblems(ROUNDS_PER_GAME, seededRng(seed))) {
+        seen.add(p.b);
+      }
+    }
+    for (let b = 1; b <= MAX_JUMPS; b++) {
+      expect(seen.has(b), `b=${b} never appeared in 30 games`).toBe(true);
+    }
+  });
+
+  it('across many games, every starting pad a from 0 to 9 appears at least once', () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const p of makeProblems(ROUNDS_PER_GAME, seededRng(seed))) {
+        seen.add(p.a);
+      }
+    }
+    for (let a = 0; a <= PAD_MAX - 1; a++) {
+      expect(seen.has(a), `a=${a} never appeared in 30 games`).toBe(true);
+    }
+  });
+
+  it('a single game of 5 rounds has at least 3 distinct (a, b) pairs', () => {
+    // Ensures one game is not trivially repetitive
+    for (let seed = 1; seed <= 50; seed++) {
+      const problems = makeProblems(ROUNDS_PER_GAME, seededRng(seed));
+      const distinct = new Set(problems.map((p) => `${p.a}+${p.b}`));
+      expect(distinct.size).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('two consecutive games produce different first problems most of the time', () => {
+    // Not a strict requirement but confirms re-shuffling is working.
+    // Compare 20 pairs of adjacent seeds; at least 15 should differ.
+    let diffCount = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const g1 = makeProblems(ROUNDS_PER_GAME, seededRng(seed));
+      const g2 = makeProblems(ROUNDS_PER_GAME, seededRng(seed + 1));
+      if (g1[0].a !== g2[0].a || g1[0].b !== g2[0].b) diffCount++;
+    }
+    expect(diffCount).toBeGreaterThanOrEqual(15);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// problemInstruction
+// ---------------------------------------------------------------------------
+
+describe('problemInstruction', () => {
+  it('uses plural "times" when b > 1', () => {
+    const p: FrogProblem = { a: 3, b: 2, answer: 5 };
+    expect(problemInstruction(p)).toBe('Start at 3 and hop forward 2 times!');
+  });
+
+  it('uses singular "time" when b === 1', () => {
+    const p: FrogProblem = { a: 7, b: 1, answer: 8 };
+    expect(problemInstruction(p)).toBe('Start at 7 and hop forward 1 time!');
+  });
+
+  it('works for starting pad 0', () => {
+    const p: FrogProblem = { a: 0, b: 4, answer: 4 };
+    expect(problemInstruction(p)).toBe('Start at 0 and hop forward 4 times!');
+  });
+
+  it('works for maximum b', () => {
+    const p: FrogProblem = { a: 5, b: 5, answer: 10 };
+    expect(problemInstruction(p)).toBe('Start at 5 and hop forward 5 times!');
   });
 });
 

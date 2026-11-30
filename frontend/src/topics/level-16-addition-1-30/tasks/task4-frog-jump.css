@@ -66,6 +66,27 @@
   flex-wrap: wrap;
 }
 
+/* Left column: equation + spoken instruction stacked */
+.frog-problem-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+/* Spoken-style instruction line */
+.frog-instruction {
+  margin: 0;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.72rem, 1.7vw, 0.88rem);
+  font-weight: 600;
+  color: #5a3a14;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .frog-equation {
   font-family: var(--font-display, 'Nunito', sans-serif);
   font-size: 1.55rem;
@@ -627,6 +648,10 @@
   }
   .frog-problem-bar {
     padding: 0.45rem 0.7rem;
+  }
+  .frog-instruction {
+    white-space: normal;
+    font-size: 0.72rem;
   }
 }
 

@@ -25,37 +25,97 @@ export interface FrogProblem {
 }
 
 /**
+ * Curated pool of (a, b) pairs that give varied, Class-1-appropriate addition problems.
+ *
+ * Selection criteria:
+ *   - Covers every value of b from 1 to MAX_JUMPS (5).
+ *   - Covers every starting pad a from 0 to 9.
+ *   - Every pair satisfies a + b ≤ PAD_MAX (10).
+ *   - Mixes easy (small b), medium (b = 2–3) and stretchy (b = 4–5) problems.
+ *   - Multiple pairs per b-value so the shuffle produces genuinely different games.
+ *
+ * Exported so tests can assert pool invariants without reimplementing them.
+ */
+export const PROBLEM_POOL: ReadonlyArray<readonly [number, number]> = [
+  // b = 1  (one hop — good warmup)
+  [0, 1], [1, 1], [2, 1], [3, 1], [4, 1],
+  [5, 1], [6, 1], [7, 1], [8, 1], [9, 1],
+
+  // b = 2
+  [0, 2], [1, 2], [2, 2], [3, 2], [4, 2],
+  [5, 2], [6, 2], [7, 2], [8, 2],
+
+  // b = 3
+  [0, 3], [1, 3], [2, 3], [3, 3], [4, 3],
+  [5, 3], [6, 3], [7, 3],
+
+  // b = 4
+  [0, 4], [1, 4], [2, 4], [3, 4], [4, 4],
+  [5, 4], [6, 4],
+
+  // b = 5  (maximum — frog makes five hops)
+  [0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5],
+];
+
+/**
+ * Fisher-Yates in-place shuffle using the supplied RNG.
+ * Returns the same array (mutated) for convenience.
+ */
+function shuffle<T>(arr: T[], rng: Rng): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/**
  * Generate `count` distinct addition problems for one game.
  *
- * Constraints enforced:
- *   - a ∈ [0, PAD_MAX - 1]   (at least one jump possible)
- *   - b ∈ [1, MAX_JUMPS]     (at least one jump, at most 5)
- *   - a + b ≤ PAD_MAX        (stays on the number line)
- *   - no two *consecutive* problems share the same (a, b) pair
+ * Strategy:
+ *   1. Shuffle a copy of PROBLEM_POOL with the supplied RNG.
+ *   2. Walk the shuffled pool and pick the first `count` pairs that
+ *      don't repeat the immediately preceding (a, b).
+ *   3. Fall back to the full pool (pool is large enough) so we always
+ *      find `count` non-consecutive pairs.
+ *
+ * Invariants guaranteed:
+ *   - b ∈ [1, MAX_JUMPS]
+ *   - a ∈ [0, PAD_MAX - b]  →  a + b ≤ PAD_MAX
+ *   - no two consecutive problems share the same (a, b) pair
+ *   - deterministic when rng is seeded
  */
 export const makeProblems = (
   count: number = ROUNDS_PER_GAME,
   rng: Rng = Math.random,
 ): FrogProblem[] => {
+  // Shuffle a mutable copy so the original pool is unaffected
+  const pool = shuffle(
+    PROBLEM_POOL.map((pair) => pair as [number, number]),
+    rng,
+  );
+
   const result: FrogProblem[] = [];
   let prevA = -1;
   let prevB = -1;
 
-  for (let i = 0; i < count; i++) {
-    let a: number;
-    let b: number;
-    let attempts = 0;
-
-    do {
-      // b first so we can constrain a correctly
-      b = 1 + Math.floor(rng() * MAX_JUMPS); // 1..MAX_JUMPS
-      const maxA = PAD_MAX - b;              // ensures a + b <= PAD_MAX
-      a = Math.floor(rng() * (maxA + 1));   // 0..maxA
-      attempts++;
-    } while (a === prevA && b === prevB && attempts < 100);
-
+  for (const [a, b] of pool) {
+    if (result.length === count) break;
+    // Skip consecutive duplicate (a, b) pair
+    if (a === prevA && b === prevB) continue;
     prevA = a;
     prevB = b;
+    result.push({ a, b, answer: a + b });
+  }
+
+  // Safety fallback: if the pool was somehow exhausted (shouldn't happen with
+  // the current pool size ≥ 36 >> count=5), re-use the last problem with b+1.
+  while (result.length < count) {
+    const last = result[result.length - 1];
+    const b = last ? Math.min(last.b + 1, MAX_JUMPS) : 1;
+    const a = Math.min(last ? last.a : 0, PAD_MAX - b);
     result.push({ a, b, answer: a + b });
   }
 
@@ -93,3 +153,11 @@ export const jumpsRemaining = (frogPosition: number, problem: FrogProblem): numb
  */
 export const isGameComplete = (currentRound: number, totalRounds: number): boolean =>
   currentRound > totalRounds;
+
+/**
+ * Returns a short, spoken-style instruction for a problem.
+ * Suitable for display alongside the equation for young children.
+ * Example: "Start at 3 and hop forward 2 times!"
+ */
+export const problemInstruction = (problem: FrogProblem): string =>
+  `Start at ${problem.a} and hop forward ${problem.b} ${problem.b === 1 ? 'time' : 'times'}!`;

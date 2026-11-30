@@ -14,6 +14,7 @@ import {
   isRoundComplete,
   jumpsMade,
   isGameComplete,
+  problemInstruction,
 } from '../logic/frog';
 import type { TaskProps } from '../../../topics/types';
 import type { FrogProblem } from '../logic/frog';
@@ -149,7 +150,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
     setCelebrating(false);
     setGameComplete(false);
     floats.clear();
-    setAnnouncement(`Game reset. Start at ${p[0].a}, jump ${p[0].b} times.`);
+    setAnnouncement(`Game reset. ${problemInstruction(p[0])}`);
     poke();
   }, [floats, poke]);
 
@@ -199,7 +200,7 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
             const nextProblem = problems[nextRound - 1];
             setRound(nextRound);
             setFrogPos(nextProblem.a);
-            setAnnouncement(`Round ${nextRound}. Start at ${nextProblem.a}, jump ${nextProblem.b} times.`);
+            setAnnouncement(`Round ${nextRound}. ${problemInstruction(nextProblem)}`);
             poke();
           }
         }, ROUND_ADVANCE_MS);
@@ -276,14 +277,21 @@ export const Task4FrogJump = ({ onNext }: TaskProps) => {
       {/* ── Problem bar ── */}
       {problem && (
         <div className="frog-problem-bar" id="frog-problem-bar" aria-label="Current problem">
-          <div className="frog-equation" id="frog-equation" aria-live="polite">
-            {problem.a}
-            {' + '}
-            {problem.b}
-            {' = '}
-            {equationComplete
-              ? <span className="eq-answer">{problem.answer}</span>
-              : <span className="eq-blank" aria-label="answer blank" />}
+          <div className="frog-problem-left">
+            <div className="frog-equation" id="frog-equation" aria-live="polite">
+              {problem.a}
+              {' + '}
+              {problem.b}
+              {' = '}
+              {equationComplete
+                ? <span className="eq-answer">{problem.answer}</span>
+                : <span className="eq-blank" aria-label="answer blank" />}
+            </div>
+            {!equationComplete && (
+              <p className="frog-instruction" id="frog-instruction" aria-hidden="true">
+                {problemInstruction(problem)}
+              </p>
+            )}
           </div>
           <div
             className="frog-jumps-info"
