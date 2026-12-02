@@ -62,10 +62,58 @@ export const makeFillSpotsProblems = (
   return pool.slice(0, Math.min(count, pool.length));
 };
 
+const Y_MIN = 65;
+const Y_MAX = 90;
+const X_SCALE = 9;
+const Y_SCALE = 4.4;
+const CLEARANCE_PAD = 6;
+
+/** Pixel-scaled distance between two loose blocks on the playground. */
+export const spotBlockDistance = (
+  a: Pick<LooseSpotBlock, 'x' | 'y'>,
+  b: Pick<LooseSpotBlock, 'x' | 'y'>,
+): number => Math.hypot((a.x - b.x) * X_SCALE, (a.y - b.y) * Y_SCALE);
+
+const isClearOf = (
+  x: number,
+  y: number,
+  existing: readonly Pick<LooseSpotBlock, 'x' | 'y'>[],
+  minDist: number,
+): boolean => existing.every((b) => spotBlockDistance(b, { x, y }) > minDist);
+
+/**
+ * Build a deterministic, evenly-spaced grid of non-overlapping candidate points
+ * within [xMin, xMax] × [Y_MIN, Y_MAX], then shuffle them with `rng`.
+ */
+const buildShuffledGrid = (
+  xMin: number,
+  xMax: number,
+  minDist: number,
+  rng: Rng,
+): Array<{ x: number; y: number }> => {
+  const minDx = (minDist + 1) / X_SCALE;
+  const minDy = (minDist + 1) / Y_SCALE;
+  const cols = Math.max(1, Math.floor((xMax - xMin) / minDx) + 1);
+  const rows = Math.max(1, Math.floor((Y_MAX - Y_MIN) / minDy) + 1);
+  const dx = cols > 1 ? (xMax - xMin) / (cols - 1) : 0;
+  const dy = rows > 1 ? (Y_MAX - Y_MIN) / (rows - 1) : 0;
+
+  const points: Array<{ x: number; y: number }> = [];
+  for (let r = 0; r < rows; r++) {
+    const y = rows > 1 ? Y_MIN + r * dy : (Y_MIN + Y_MAX) / 2;
+    for (let c = 0; c < cols; c++) {
+      const x = cols > 1 ? xMin + c * dx : (xMin + xMax) / 2;
+      points.push({ x, y });
+    }
+  }
+  return shuffle(points, rng);
+};
+
 /**
  * Place loose red blocks on the lower-left and yellow blocks on the lower-right,
  * matching the reference layout. Always provides at least 5 red and 5 yellow
  * blocks, and enough of each color to complete both Group 2 and the Answer row.
+ * Guarantees no two blocks overlap (distance > blockSize + 6).
  */
 export const makeSpotBlocks = (
   problem: FillSpotsProblem,
@@ -74,30 +122,76 @@ export const makeSpotBlocks = (
 ): LooseSpotBlock[] => {
   const redCount = Math.max(MIN_BLOCK_RESERVE, problem.a);
   const yellowCount = Math.max(MIN_BLOCK_RESERVE, problem.b * 2);
+  const minDist = blockSize + CLEARANCE_PAD;
 
   const blocks: LooseSpotBlock[] = [];
   let nextId = 0;
 
   const placeGroup = (count: number, color: BlockColor, xMin: number, xMax: number) => {
+    const placed: LooseSpotBlock[] = [];
+
+    const makeBlock = (x: number, y: number): LooseSpotBlock => ({
+      id: nextId++,
+      color,
+      x,
+      y,
+      rot: Math.round(rng() * 44 - 22),
+    });
+
+    let jammed = false;
     for (let i = 0; i < count; i++) {
-      let x = (xMin + xMax) / 2;
-      let y = 78;
-      for (let attempt = 0; attempt < 50; attempt++) {
-        x = xMin + rng() * (xMax - xMin);
-        y = 65 + rng() * 25;
-        const clear = blocks.every(
-          (b) => Math.hypot((b.x - x) * 9, (b.y - y) * 4.4) > blockSize + 6,
-        );
-        if (clear) break;
+      let chosen: { x: number; y: number } | null = null;
+
+      // 1. Random scattered placement
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const x = xMin + rng() * (xMax - xMin);
+        const y = Y_MIN + rng() * (Y_MAX - Y_MIN);
+        if (isClearOf(x, y, [...blocks, ...placed], minDist)) {
+          chosen = { x, y };
+          break;
+        }
       }
-      blocks.push({
-        id: nextId++,
-        color,
-        x,
-        y,
-        rot: Math.round(rng() * 44 - 22),
-      });
+
+      // 2. Fallback: scan a fine candidate grid inside [xMin, xMax] × [Y_MIN, Y_MAX]
+      if (!chosen) {
+        const stepX = Math.max(1, (minDist * 0.5) / X_SCALE);
+        const stepY = Math.max(1.5, (minDist * 0.5) / Y_SCALE);
+        const fineCandidates: Array<{ x: number; y: number }> = [];
+        for (let y = Y_MIN; y <= Y_MAX + 0.001; y += stepY) {
+          for (let x = xMin; x <= xMax + 0.001; x += stepX) {
+            fineCandidates.push({ x: Math.min(x, xMax), y: Math.min(y, Y_MAX) });
+          }
+        }
+        shuffle(fineCandidates, rng);
+        for (const cand of fineCandidates) {
+          if (isClearOf(cand.x, cand.y, [...blocks, ...placed], minDist)) {
+            chosen = cand;
+            break;
+          }
+        }
+      }
+
+      if (!chosen) {
+        jammed = true;
+        break;
+      }
+      placed.push(makeBlock(chosen.x, chosen.y));
     }
+
+    // 3. Guaranteed non-overlapping fallback if random packing jammed the region:
+    // re-pack this group onto a shuffled grid with spacing > minDist.
+    // Never append a block that fails `isClearOf` — stop safely if capacity is exhausted.
+    if (jammed) {
+      placed.length = 0;
+      const grid = buildShuffledGrid(xMin, xMax, minDist, rng);
+      for (let i = 0; i < count; i++) {
+        const slot = grid.find((pt) => isClearOf(pt.x, pt.y, [...blocks, ...placed], minDist));
+        if (!slot) break;
+        placed.push(makeBlock(slot.x, slot.y));
+      }
+    }
+
+    blocks.push(...placed);
   };
 
   placeGroup(redCount, 'red', 7, 45);

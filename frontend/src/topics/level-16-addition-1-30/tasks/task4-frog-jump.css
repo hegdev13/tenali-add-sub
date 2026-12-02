@@ -252,6 +252,8 @@
   getBoundingClientRect to set the frog's `left` in px.
 */
 .frog-pad-row {
+  --pad-gap: 6px;
+  --pad-max: 54px;
   position: absolute;
   bottom: 58px;
   left: 0;
@@ -259,6 +261,7 @@
   display: flex;
   align-items: center;    /* vertically center pads on this axis line */
   justify-content: space-between;
+  gap: var(--pad-gap);
   padding: 0 8px;         /* small side inset keeps edge pads visible */
 }
 
@@ -268,10 +271,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 0;
 
-  /* Size — min 44 px for touch target, slightly oval for lily-pad feel */
-  width: clamp(42px, 7.2vw, 54px);
+  /* Never exceed available row width across 11 pads and 10 gaps */
+  width: min(var(--pad-max), calc((100% - 10 * var(--pad-gap)) / 11));
   height: clamp(38px, 6.4vw, 48px);
   border-radius: 50% / 45%;   /* slightly oval */
 
@@ -650,6 +655,8 @@
     height: 88px;
   }
   .frog-pad-row {
+    --pad-gap: 4px;
+    --pad-max: 50px;
     bottom: 48px;
     padding: 0 6px;
   }
@@ -657,7 +664,6 @@
     bottom: 84px;
   }
   .lily-pad {
-    width: clamp(38px, 7.5vw, 50px);
     height: clamp(34px, 6.8vw, 44px);
     font-size: clamp(0.72rem, 1.9vw, 0.92rem);
   }
@@ -672,6 +678,8 @@
     height: 78px;
   }
   .frog-pad-row {
+    --pad-gap: 2px;
+    --pad-max: 42px;
     bottom: 42px;
     padding: 0 4px;
   }
@@ -679,9 +687,8 @@
     bottom: 75px;
   }
   .lily-pad {
-    width: clamp(32px, 8vw, 44px);
-    height: clamp(29px, 7.2vw, 40px);
-    font-size: clamp(0.65rem, 1.9vw, 0.84rem);
+    height: clamp(32px, 8vw, 40px);
+    font-size: clamp(0.68rem, 2.2vw, 0.84rem);
     border-width: 2px;
   }
   .frog-equation {
@@ -705,6 +712,8 @@
     height: 70px;
   }
   .frog-pad-row {
+    --pad-gap: 1px;
+    --pad-max: 34px;
     bottom: 38px;
     padding: 0 2px;
   }
@@ -712,9 +721,8 @@
     bottom: 69px;
   }
   .lily-pad {
-    width: clamp(28px, 8.5vw, 36px);
-    height: clamp(26px, 7.5vw, 32px);
-    font-size: 0.6rem;
+    height: 32px;
+    font-size: 0.68rem;
     border-width: 2px;
     border-radius: 50%;
   }

@@ -13,6 +13,7 @@ import {
   makeFillSpotsProblems,
   makeSpotBlocks,
   nextHintTarget,
+  spotBlockDistance,
   type BlockColor,
   type FillSpotsProblem,
 } from './fillSpots';
@@ -101,6 +102,59 @@ describe('makeSpotBlocks & dynamic slot counts', () => {
     const b2 = makeSpotBlocks(p2, 44, seededRng(11));
     expect(b2.filter((b) => b.color === 'red')).toHaveLength(6);
     expect(b2.filter((b) => b.color === 'yellow')).toHaveLength(8);
+  });
+
+  it('never overlaps any pair of blocks across all 45 valid problems (including 10+ yellow blocks)', () => {
+    const blockSize = 44;
+    const minDist = blockSize + 6;
+    for (const problem of allValidProblems()) {
+      for (const seed of [1, 7, 42, 99]) {
+        const blocks = makeSpotBlocks(problem, blockSize, seededRng(seed));
+        for (let i = 0; i < blocks.length; i++) {
+          for (let j = i + 1; j < blocks.length; j++) {
+            expect(
+              spotBlockDistance(blocks[i], blocks[j]),
+              `Overlap for ${problem.a}+${problem.b} seed=${seed}`,
+            ).toBeGreaterThan(minDist);
+          }
+        }
+      }
+    }
+  });
+
+  it('never overlaps even with a degenerate constant RNG (stress-testing fallback placement)', () => {
+    const blockSize = 44;
+    const minDist = blockSize + 6;
+    // Constant RNG forces all random attempts to the exact same coordinate
+    const constantRng = () => 0.5;
+    const hardProblem: FillSpotsProblem = { a: 5, b: 5, answer: 10 }; // 5 red + 10 yellow
+    const blocks = makeSpotBlocks(hardProblem, blockSize, constantRng);
+
+    expect(blocks.filter((b) => b.color === 'red')).toHaveLength(5);
+    expect(blocks.filter((b) => b.color === 'yellow')).toHaveLength(10);
+    expect(new Set(blocks.map((b) => b.id)).size).toBe(15);
+
+    for (let i = 0; i < blocks.length; i++) {
+      for (let j = i + 1; j < blocks.length; j++) {
+        expect(spotBlockDistance(blocks[i], blocks[j])).toBeGreaterThan(minDist);
+      }
+    }
+  });
+
+  it('never creates overlaps when blockSize exceeds physical capacity (failed-placement regression)', () => {
+    const oversizedBlock = 200;
+    const minDist = oversizedBlock + 6;
+    const p: FillSpotsProblem = { a: 5, b: 5, answer: 10 };
+    const blocks = makeSpotBlocks(p, oversizedBlock, seededRng(3));
+
+    // Fewer than requested blocks may fit, but zero pairs may overlap
+    expect(blocks.length).toBeGreaterThanOrEqual(1);
+    expect(blocks.length).toBeLessThan(15);
+    for (let i = 0; i < blocks.length; i++) {
+      for (let j = i + 1; j < blocks.length; j++) {
+        expect(spotBlockDistance(blocks[i], blocks[j])).toBeGreaterThan(minDist);
+      }
+    }
   });
 });
 

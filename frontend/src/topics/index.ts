@@ -28,10 +28,12 @@ export const getModule = (topicId: string, moduleId: string) => {
 };
 
 /**
- * Activity count for a topic: sums registered tasks across modules that define `tasks`,
- * or falls back to `topic.modules.length` when modules are single-screen placeholders.
+ * Activity count for a topic: counts `mod.tasks.length` for each task-based module
+ * and `1` for each component-based module without `tasks`.
  */
-export const getTopicActivityCount = (topic: Topic): number => {
-  const taskCount = topic.modules.reduce((sum, mod) => sum + (mod.tasks?.length ?? 0), 0);
-  return taskCount > 0 ? taskCount : topic.modules.length;
-};
+export const getTopicActivityCount = (topic: Topic): number =>
+  topic.modules.reduce((sum, mod) => {
+    if (mod.tasks) return sum + mod.tasks.length;
+    if (mod.component) return sum + 1;
+    return sum;
+  }, 0);
