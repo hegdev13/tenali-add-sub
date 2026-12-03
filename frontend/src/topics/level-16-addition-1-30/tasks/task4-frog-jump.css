@@ -1,0 +1,785 @@
+/* ============================================================
+   Task 4: Frog Jump Adventure — Styles
+   Scoped to .frog-jump-task. No Tailwind. No global overrides.
+   ============================================================ */
+
+/* ---------- Design tokens (local) ---------- */
+.frog-jump-task {
+  --pond-water-top: #4dd0e1;
+  --pond-water-mid: #26c6da;
+  --pond-water-bot: #00acc1;
+  --pond-shore:     #80cbc4;
+  --pond-border:    #00838f;
+
+  --pad-green:      #43a047;
+  --pad-green-dark: #2e7d32;
+  --pad-hover:      #388e3c;
+  --pad-active-bg:  #1b5e20;   /* pad where frog sits */
+  --pad-active-ring:#a5d6a7;
+  --pad-past-bg:    #81c784;   /* already hopped over */
+  --pad-wrong:      #e53935;
+  --pad-hint:       #f9a825;
+
+  --bar-bg:    #fff8e8;
+  --bar-border:#c89b57;
+
+  --dot-on:    #43a047;
+  --dot-off:   #c8e6c9;
+}
+
+/* ---------- Card wrapper ---------- */
+.frog-jump-task {
+  display: flex;
+  flex-direction: column;
+  gap: 14px; /* matches .refresher-card in level16.css */
+}
+
+/* ---------- Header: title + caption in one tight row ---------- */
+.frog-jump-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.frog-tutorial-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.65rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- Problem bar ---------- */
+.frog-problem-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  background: var(--bar-bg);
+  border: 2px solid var(--bar-border);
+  border-radius: var(--radius-lg, 12px);
+  flex-wrap: wrap;
+}
+
+/* Left column: equation + spoken instruction stacked */
+.frog-problem-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+/* Spoken-style instruction line */
+.frog-instruction {
+  margin: 0;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.72rem, 1.7vw, 0.88rem);
+  font-weight: 600;
+  color: #5a3a14;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frog-equation {
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--text-main, #111);
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+.frog-equation .eq-answer {
+  color: #2e7d32;
+}
+
+.frog-equation .eq-blank {
+  display: inline-block;
+  min-width: 1.6ch;
+  border-bottom: 3px solid var(--text-main, #111);
+  vertical-align: bottom;
+}
+
+/* Jump dots (right side of bar) */
+.frog-jumps-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.frog-jumps-label {
+  font-size: 0.72rem;
+  color: var(--text-muted, #666);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.frog-jump-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.frog-jump-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dot-off);
+  border: 2px solid #a5d6a7;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.frog-jump-dot.done {
+  background: var(--dot-on);
+  border-color: var(--pad-green-dark);
+  transform: scale(1.15);
+}
+
+/* ---------- Controls: reset left, round-dots right ---------- */
+.frog-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.frog-round-progress {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.frog-round-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-subtle, #ddd);
+  border: 2px solid var(--border-subtle, #ccc);
+  transition: background 0.25s, transform 0.2s;
+}
+
+.frog-round-dot.current {
+  background: #42a5f5;
+  border-color: #1565c0;
+  transform: scale(1.35);
+}
+
+.frog-round-dot.done {
+  background: var(--dot-on);
+  border-color: var(--pad-green-dark);
+}
+
+/* ============================================================
+   POND
+   The pond is a compact, fixed-height strip. Pads sit at the
+   bottom; the frog floats just above them.
+   ============================================================ */
+
+.frog-pond-wrap {
+  position: relative;        /* contains the banner */
+  width: 100%;
+  margin-top: 4px;
+}
+
+.frog-pond {
+  position: relative;
+  width: 100%;
+  /* Balanced vertical play area aligned with Activities 1–3 */
+  height: 260px;
+  overflow: visible;         /* let frog arc above the pond edge */
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Water surface — a rounded rectangle at the bottom of the pond */
+.frog-water {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 0;
+  height: 100px;
+  background: linear-gradient(
+    180deg,
+    var(--pond-water-top) 0%,
+    var(--pond-water-mid) 55%,
+    var(--pond-water-bot) 100%
+  );
+  border-radius: 20px;
+  border: 2.5px solid var(--pond-border);
+  overflow: hidden;
+}
+
+/* Shimmer streaks on the water */
+.frog-water::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 25% at 20% 40%, rgba(255,255,255,0.22) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 20% at 70% 60%, rgba(255,255,255,0.14) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 15% at 50% 80%, rgba(255,255,255,0.10) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Decorative water-lily leaf in the background */
+.frog-water::after {
+  content: '';
+  position: absolute;
+  width: 32px;
+  height: 20px;
+  border-radius: 50% 50% 50% 0 / 60% 60% 40% 40%;
+  background: rgba(100, 200, 100, 0.18);
+  top: 60%;
+  left: 85%;
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+/* ---------- Lily pad row ---------- */
+/*
+  Pads are laid out in a plain flex row that is absolutely positioned
+  so that its vertical center aligns with the water surface.
+  The frog is positioned absolutely within .frog-pond, with `bottom`
+  set so it sits on top of the pads. The JS reads each pad's
+  getBoundingClientRect to set the frog's `left` in px.
+*/
+.frog-pad-row {
+  --pad-gap: 6px;
+  --pad-max: 54px;
+  position: absolute;
+  bottom: 58px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;    /* vertically center pads on this axis line */
+  justify-content: space-between;
+  gap: var(--pad-gap);
+  padding: 0 8px;         /* small side inset keeps edge pads visible */
+}
+
+/* ---------- Individual lily pad ---------- */
+.lily-pad {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 0;
+
+  /* Never exceed available row width across 11 pads and 10 gaps */
+  width: min(var(--pad-max), calc((100% - 10 * var(--pad-gap)) / 11));
+  height: clamp(38px, 6.4vw, 48px);
+  border-radius: 50% / 45%;   /* slightly oval */
+
+  background: var(--pad-green);
+  border: 2.5px solid var(--pad-green-dark);
+
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(0.78rem, 1.9vw, 1rem);
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.18s;
+  box-shadow:
+    0 4px 8px rgba(0,0,0,0.28),
+    inset 0 2px 5px rgba(255,255,255,0.28);
+}
+
+.lily-pad:hover:not(:disabled) {
+  background: var(--pad-hover);
+  transform: scale(1.1) translateY(-2px);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.32);
+}
+
+.lily-pad:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(255,255,255,0.65), 0 4px 8px rgba(0,0,0,0.28);
+}
+
+.lily-pad:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* ── Pad state classes ── */
+
+/* Past — frog has already jumped through */
+.lily-pad.past {
+  background: var(--pad-past-bg);
+  border-color: #388e3c;
+  opacity: 0.9;
+}
+
+/* Active — frog is currently sitting here */
+.lily-pad.active {
+  background: var(--pad-active-bg);
+  border-color: #1a3a1f;
+  box-shadow:
+    0 0 0 3px var(--pad-active-ring),
+    0 5px 10px rgba(0,0,0,0.38);
+  transform: scale(1.12);
+  z-index: 2;
+}
+
+/* Wrong tap — brief red flash */
+.lily-pad.wrong {
+  background: var(--pad-wrong) !important;
+  border-color: #7f0000 !important;
+  animation: padShake 0.33s ease;
+}
+
+/* Correct jump feedback */
+.lily-pad.correct-flash {
+  animation: padCorrect 0.38s ease forwards;
+}
+
+/* Idle hint — pulse amber glow */
+.lily-pad.hint-pulse {
+  animation: padHintPulse 1.1s ease-in-out infinite;
+}
+
+/* Final answer lily pad — gentle celebratory glow/pulse */
+.lily-pad.answer-glow {
+  border-color: #fdd835;
+  animation: padAnswerGlow 0.96s ease-in-out infinite;
+}
+
+/* ── Keyframes ── */
+
+@keyframes padHintPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0px rgba(249, 168, 37, 0),
+      0 4px 8px rgba(0,0,0,0.28);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(249, 168, 37, 0.5),
+      0 4px 8px rgba(0,0,0,0.28);
+    transform: scale(1.08);
+  }
+}
+
+@keyframes padAnswerGlow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 3px var(--pad-active-ring),
+      0 0 10px 2px rgba(253, 216, 53, 0.5),
+      0 5px 10px rgba(0,0,0,0.38);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px #fff59d,
+      0 0 18px 6px rgba(253, 216, 53, 0.8),
+      0 5px 10px rgba(0,0,0,0.38);
+  }
+}
+
+@keyframes padShake {
+  0%   { transform: translateX(0); }
+  20%  { transform: translateX(-5px); }
+  40%  { transform: translateX(5px); }
+  60%  { transform: translateX(-4px); }
+  80%  { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes padCorrect {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.3); }
+  100% { transform: scale(1.12); }
+}
+
+/* ============================================================
+   FROG WRAPPER
+   Positioned absolutely within .frog-pond.
+   `left` is set in px by JS (measured from pad getBoundingClientRect).
+   `bottom` places the frog's feet on top of the pad.
+
+   The SVG viewBox is 0 0 56 56. The body/legs bottom out at y≈47.
+   With size=48, that is (47/56)*48 ≈ 40px from SVG top.
+   So feet are at: frogWrapper.top + 40px ≈ frogWrapper.bottom - 8px.
+   We want feet to touch the pad top.
+
+   pad top from bottom-of-pond = bottom of .frog-pad-row's align axis
+     + half pad height = 36 + padH/2.
+   We set frog-wrapper bottom to match pad top:
+     bottom = 36 + padH/2 - 4   (small overlap for "sitting on" feel)
+   This is handled via the CSS variable --frog-bottom.
+   ============================================================ */
+
+.frog-wrapper {
+  position: absolute;
+  /* bottom is overridden by responsive rules so we sit on the pad */
+  bottom: 98px;
+  /* left is set by JS as a px value relative to pond left edge;
+     transform translateX(-50%) stays permanently on the anchor wrapper
+     and is NEVER animated or overwritten by jump/celebration keyframes */
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 10;
+  /* Smooth horizontal glide between pads */
+  transition: left 0.42s cubic-bezier(0.35, 0, 0.2, 1);
+  will-change: left;
+}
+
+/* Inner hopper handles vertical arc / vertical celebration hops only */
+.frog-hopper {
+  display: block;
+  transform-origin: center bottom;
+}
+
+/* Parabolic vertical arc during forward jump */
+@keyframes frogArcUp {
+  0%   { transform: translateY(0)     rotate(0deg)   scaleX(1);    }
+  25%  { transform: translateY(-44px) rotate(-8deg)  scaleX(0.96); }
+  50%  { transform: translateY(-52px) rotate(0deg)   scaleX(1.04); }
+  75%  { transform: translateY(-44px) rotate(8deg)   scaleX(0.96); }
+  100% { transform: translateY(0)     rotate(0deg)   scaleX(1);    }
+}
+
+/* 3 gentle, cheerful vertical hops in place on the final lily pad */
+@keyframes frogCelebrateHop {
+  0%, 100% { transform: translateY(0);     }
+  45%      { transform: translateY(-16px); }
+}
+
+.frog-hopper.jumping {
+  /* animation runs for JUMP_ANIM_MS = 420ms */
+  animation: frogArcUp 0.42s cubic-bezier(0.35, 0, 0.2, 1) forwards;
+}
+
+.frog-hopper.celebrating {
+  /* 3 hops × 320ms = 960ms (matches CELEBRATE_MS), landing cleanly at translateY(0) */
+  animation: frogCelebrateHop 0.32s ease-in-out 3 forwards;
+}
+
+/* Shadow under frog — anchored on the lily pad */
+.frog-shadow {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(0, 60, 0, 0.22);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.frog-shadow.airborne {
+  opacity: 0.35;
+  transform: translateX(-50%) scale(0.7);
+}
+
+/* ---------- Round-won celebration banner ---------- */
+.frog-pond-wrap {
+  position: relative;
+}
+
+@keyframes roundWonBounce {
+  0%   { transform: translateX(-50%) translateY(12px); opacity: 0; }
+  35%  { transform: translateX(-50%) translateY(-5px); opacity: 1; }
+  60%  { transform: translateX(-50%) translateY(2px);  }
+  100% { transform: translateX(-50%) translateY(0);    opacity: 1; }
+}
+
+.frog-round-won-banner {
+  position: absolute;
+  top: 10px;       /* rests naturally in upper pond space above frog */
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-width: 210px;
+  max-width: calc(100% - 16px);
+  text-align: center;
+  background: rgba(255,255,255,0.97);
+  border: 2.5px solid #43a047;
+  border-radius: 50px;
+  padding: 0.58rem 1.75rem;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-weight: 800;
+  color: #2e7d32;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+  animation: roundWonBounce 0.45s ease-out forwards;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.16);
+}
+
+.frog-won-emoji {
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+  line-height: 1;
+}
+
+.frog-won-eq {
+  font-size: clamp(1.1rem, 2.7vw, 1.35rem);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Tutorial overlay ---------- */
+.frog-tutorial-overlay {
+  position: absolute;
+  inset: -4px -4px -4px -4px;  /* slightly bleed past pond */
+  background: rgba(5, 35, 60, 0.78);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  z-index: 20;
+  padding: 1rem 1.2rem;
+  text-align: center;
+  backdrop-filter: blur(3px);
+}
+
+.frog-tutorial-overlay h3 {
+  color: #fff;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: clamp(1rem, 3vw, 1.25rem);
+  font-weight: 800;
+  margin: 0;
+}
+
+.frog-tutorial-text {
+  color: #e0f7fa;
+  font-size: clamp(0.82rem, 2.3vw, 0.98rem);
+  font-weight: 600;
+  margin: 0;
+  max-width: 30ch;
+  line-height: 1.4;
+}
+
+.frog-tutorial-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+}
+
+/* Mini demo inside tutorial */
+.frog-tutorial-demo {
+  position: relative;
+  width: 160px;
+  height: 54px;
+}
+
+.frog-tutorial-demo-pads {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.frog-tutorial-mini-pad {
+  width: 40px;
+  height: 36px;
+  border-radius: 50% / 45%;
+  background: var(--pad-green);
+  border: 2px solid var(--pad-green-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display, 'Nunito', sans-serif);
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.frog-tutorial-mini-pad.demo-active {
+  background: var(--pad-active-bg);
+  border-color: #1a3a1f;
+  box-shadow: 0 0 0 3px var(--pad-active-ring);
+}
+
+@keyframes tutorialFrogHop {
+  0%   { left:   8px; transform: translateX(-50%) translateY(0);    }
+  28%  {              transform: translateX(-50%) translateY(-18px); }
+  50%  { left:  80px; transform: translateX(-50%) translateY(0);    }
+  78%  {              transform: translateX(-50%) translateY(-18px); }
+  100% { left: 152px; transform: translateX(-50%) translateY(0);    }
+}
+
+.frog-tutorial-frog {
+  position: absolute;
+  bottom: 36px;
+  left: 8px;
+  transform: translateX(-50%);
+  animation: tutorialFrogHop 2.2s ease-in-out infinite;
+}
+
+/* ---------- Screen reader only ---------- */
+.frog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+/* Tablet */
+@media (max-width: 860px) {
+  .frog-pond {
+    height: 225px;
+  }
+  .frog-water {
+    height: 88px;
+  }
+  .frog-pad-row {
+    --pad-gap: 4px;
+    --pad-max: 50px;
+    bottom: 48px;
+    padding: 0 6px;
+  }
+  .frog-wrapper {
+    bottom: 84px;
+  }
+  .lily-pad {
+    height: clamp(34px, 6.8vw, 44px);
+    font-size: clamp(0.72rem, 1.9vw, 0.92rem);
+  }
+}
+
+/* Mobile */
+@media (max-width: 540px) {
+  .frog-pond {
+    height: 205px;
+  }
+  .frog-water {
+    height: 78px;
+  }
+  .frog-pad-row {
+    --pad-gap: 2px;
+    --pad-max: 42px;
+    bottom: 42px;
+    padding: 0 4px;
+  }
+  .frog-wrapper {
+    bottom: 75px;
+  }
+  .lily-pad {
+    height: clamp(32px, 8vw, 40px);
+    font-size: clamp(0.68rem, 2.2vw, 0.84rem);
+    border-width: 2px;
+  }
+  .frog-equation {
+    font-size: 1.3rem;
+  }
+  .frog-problem-bar {
+    padding: 0.45rem 0.7rem;
+  }
+  .frog-instruction {
+    white-space: normal;
+    font-size: 0.72rem;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .frog-pond {
+    height: 185px;
+  }
+  .frog-water {
+    height: 70px;
+  }
+  .frog-pad-row {
+    --pad-gap: 1px;
+    --pad-max: 34px;
+    bottom: 38px;
+    padding: 0 2px;
+  }
+  .frog-wrapper {
+    bottom: 69px;
+  }
+  .lily-pad {
+    height: 32px;
+    font-size: 0.68rem;
+    border-width: 2px;
+    border-radius: 50%;
+  }
+  .frog-equation {
+    font-size: 1.15rem;
+  }
+  .frog-round-won-banner {
+    top: 6px;
+    gap: 0.4rem;
+    min-width: 165px;
+    padding: 0.44rem 1.25rem;
+  }
+  .frog-won-emoji {
+    font-size: 1.15rem;
+  }
+  .frog-won-eq {
+    font-size: 1.02rem;
+  }
+}
+
+/* ============================================================
+   REDUCED MOTION
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .frog-wrapper {
+    transition: left 0.08s linear;
+  }
+  .frog-hopper.jumping,
+  .frog-hopper.celebrating {
+    animation: none;
+    transform: none;
+  }
+  .lily-pad.hint-pulse {
+    animation: none;
+    box-shadow: 0 0 0 7px rgba(249, 168, 37, 0.55), 0 4px 8px rgba(0,0,0,0.28);
+  }
+  .lily-pad.answer-glow {
+    animation: none;
+    box-shadow:
+      0 0 0 4px var(--pad-active-ring),
+      0 0 14px 4px rgba(253, 216, 53, 0.7),
+      0 5px 10px rgba(0,0,0,0.38);
+  }
+  .lily-pad.wrong {
+    animation: none;
+  }
+  .lily-pad.correct-flash {
+    animation: none;
+  }
+  .lily-pad,
+  .frog-jump-dot,
+  .frog-round-dot,
+  .frog-shadow {
+    transition: none;
+  }
+  .frog-tutorial-frog {
+    animation: none;
+    left: 8px;
+  }
+}
